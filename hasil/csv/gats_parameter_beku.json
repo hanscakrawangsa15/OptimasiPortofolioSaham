@@ -30,7 +30,8 @@
   "kw_problem": {
     "biaya_beli": 0.001933,
     "biaya_jual": 0.003933,
-    "anggaran_biaya_jual": true
+    "anggaran_biaya_jual": true,
+    "batas_biaya": 0.01
   },
   "seed_penalaan": [
     100,

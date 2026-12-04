@@ -69,4 +69,10 @@ BIAYA_BELI = 0.0                         # biaya beli sebagai pecahan nilai tran
 BIAYA_JUAL = 0.0                         # biaya jual (+ pajak) pada akhir periode uji
 SEKTOR_CSV = "sektor.csv"                # data/sektor.csv (sektor Yahoo Finance, bukan IDX-IC)
 ANGGARAN_BIAYA_JUAL = False              # (C7a) modal harus cukup menutup biaya beli DAN biaya jual perkiraan; False = mati
+# Tarif riil BEI (pecahan nilai transaksi), dipakai GUI dan notebook GA-TS:
+#   beli = komisi 0,15% + levy BEI 0,03% x (1+PPN 11%) + KPEI 0,01%
+#   jual = komisi 0,25% + levy/KPEI yang sama + PPh final 0,1%
+TARIF_BELI_RIIL = 0.0015 + 0.0003 * 1.11 + 0.0001
+TARIF_JUAL_RIIL = 0.0025 + 0.0003 * 1.11 + 0.0001 + 0.001
+BATAS_BIAYA_WAJIB = 0.01                 # (C7b) nilai wajib GUI dan notebook GA-TS: total biaya <= 1% modal (tidak menggigit pada tarif riil)
 BATAS_BIAYA = None                       # (C7b) total biaya transaksi <= BATAS_BIAYA x modal (mis. 0,005 = 0,5%); None = mati

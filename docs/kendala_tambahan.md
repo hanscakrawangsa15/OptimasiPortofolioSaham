@@ -72,12 +72,12 @@ ada yang melampauinya.
 
 ## 5. Kendala total biaya transaksi (C7)
 
-Dua kendala eksplisit untuk biaya transaksi, keduanya **default mati** (`config.ANGGARAN_BIAYA_JUAL = False`, `config.BATAS_BIAYA = None`), diaktifkan lewat `buat_problem(..., anggaran_biaya_jual=True, batas_biaya=...)`.
+Dua kendala eksplisit untuk biaya transaksi. Pada `buat_problem` default-nya mati (`config.ANGGARAN_BIAYA_JUAL = False`, `config.BATAS_BIAYA = None`) agar hasil Fase 2 lama tetap identik, tetapi **GUI dan notebook GA-TS selalu mengaktifkan keduanya** (C7b dengan β = `config.BATAS_BIAYA_WAJIB` = 1%). Diaktifkan lewat `buat_problem(..., anggaran_biaya_jual=True, batas_biaya=...)`.
 
 | Kendala | Bentuk | Ditegakkan oleh |
 |---|---|---|
 | **C7a** modal menutup biaya beli dan jual | $\sum_i c_i n_i + B_b(n) + B_j(n) \le D$, atau $\sum_i c_i\kappa_i n_i \le D$ dengan $\kappa_i = 1+f_b+f_j(1+\mu_i)$ | dekoder: lot = $\lfloor w_i^{*} D / (c_i \kappa_i) \rfloor$ |
-| **C7b** batas total biaya (opsional) | $B_b(n) + B_j(n) \le \beta D$ | dekoder: bila $TC > \beta D$, semua lot dikalikan $s=\beta D/TC$ lalu dibulatkan ke bawah |
+| **C7b** batas total biaya (wajib di GUI dan notebook GA-TS, β = 1%) | $B_b(n) + B_j(n) \le \beta D$ | dekoder: bila $TC > \beta D$, semua lot dikalikan $s=\beta D/TC$ lalu dibulatkan ke bawah |
 
 - $B_b = f_b \sum_i c_i n_i$ (biaya beli), $B_j = f_j \sum_i v_i (1+\mu_i)$ (biaya jual perkiraan pada nilai jual setelah satu tahun), $TC = B_b + B_j$.
 - Alasan C7a: tanpa kendala ini seluruh modal bisa habis untuk saham dan biaya beli, sehingga tidak ada dana yang menutup biaya jual. Biaya jual tetap hanya dikurangkan **sekali** pada fungsi tujuan (tidak dihitung ganda).
@@ -85,3 +85,5 @@ Dua kendala eksplisit untuk biaya transaksi, keduanya **default mati** (`config.
 - Brute force K = 2 ikut memuat C7a dan C7b, sehingga optimum acuan tetap optimum sejati untuk masalah yang sama.
 - Contoh dan dampaknya: `notebooks/GATS_Portofolio_LQ45.ipynb`, Bagian 2.4, 4, dan 13.2; hasil `hasil/csv/gats_kendala_biaya_total.csv`.
 - Tes: `tests/test_kendala_tambahan.py` (bagian C7), termasuk bukti bahwa default mati tidak mengubah hasil Fase 2 sebelumnya.
+
+- Dengan tarif riil (beli 0,1933%, jual 0,3933%), C7a membuat total biaya paling banyak ≈ 0,76% modal (dicek pada 3.000 kromosom acak, semua K dan modal Rp 5/20/100 juta), sehingga β = 1% tidak mengubah lot; ia baru menggigit bila tarif naik sekitar 1,3× atau lebih.

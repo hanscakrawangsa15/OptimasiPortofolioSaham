@@ -32,10 +32,17 @@ st.set_page_config(page_title="Optimasi Portofolio LQ45", layout="wide")
 f2_berkas = os.path.join(config.HASIL_DIR, "csv", "fase2_hasil.csv")
 
 
+def kw_biaya(biaya):
+    """biaya = (tarif beli, tarif jual, batas total biaya sebagai pecahan modal atau None) -> argumen buat_problem.
+    Biaya transaksi selalu aktif di GUI; C7a (modal menutup biaya beli dan jual) selalu menyala."""
+    fb, fj, beta = biaya
+    return dict(biaya_beli=fb, biaya_jual=fj, anggaran_biaya_jual=True, batas_biaya=beta)
+
+
 @st.cache_data(show_spinner=False)
-def hitung_semua(nama_data, K, D, mult, metode, n_seed):
+def hitung_semua(nama_data, K, D, mult, metode, n_seed, biaya):
     """Jalankan tiap metode pada n_seed seed; ulangi run terbaik dengan trace (hasil identik)."""
-    P = buat_problem(muat_jendela(nama_data), K, D=D, mult=mult)
+    P = buat_problem(muat_jendela(nama_data), K, D=D, mult=mult, **kw_biaya(biaya))
     hasil, terbaik, trace = {}, {}, {}
     for m in metode:
         runs = runner.jalankan(m, P, range(n_seed))
@@ -47,10 +54,10 @@ def hitung_semua(nama_data, K, D, mult, metode, n_seed):
 
 
 @st.cache_data(show_spinner=False)
-def hitung_profil(nama_data, K, D, metode, n_seed):
+def hitung_profil(nama_data, K, D, metode, n_seed, biaya):
     """Jalankan tiap metode pada tiap profil risiko; mengembalikan {profil: {metode: [Result]}}."""
     w = muat_jendela(nama_data)
-    return {p: {m: runner.jalankan(m, buat_problem(w, K, D=D, mult=mult), range(n_seed)) for m in metode}
+    return {p: {m: runner.jalankan(m, buat_problem(w, K, D=D, mult=mult, **kw_biaya(biaya)), range(n_seed)) for m in metode}
             for p, mult in runner.PROFIL_RISIKO.items()}
 
 
@@ -61,9 +68,20 @@ K = st.sidebar.selectbox("Maksimum jumlah saham (K)", config.K_LIST, index=3)
 D = st.sidebar.number_input("Modal (Rp)", min_value=1_000_000.0, max_value=1_000_000_000.0,
                             value=float(config.D_UTAMA), step=1_000_000.0)
 mult = st.sidebar.selectbox("Batas risiko (× volatilitas 1/N)", config.SIGMA_MULT, index=0)
-algo = st.sidebar.multiselect("Algoritma", ["GA", "PSO", "SA", "DE"], default=["GA", "PSO", "SA", "DE"])
+algo = st.sidebar.multiselect("Algoritma", ["GA", "PSO", "SA", "DE", "GATS"], default=["GA", "PSO", "SA", "DE", "GATS"],
+                              help="GATS = hybrid Genetic Algorithm + Tabu Search")
 mode_param = st.sidebar.radio("Parameter semua algoritma", ["terpilih (hasil penalaan Fase 1)", "awal (PDF)"])
 n_seed = st.sidebar.slider("Jumlah seed", 1, 30, 10)
+with st.sidebar.expander("Biaya transaksi (selalu aktif)", expanded=True):
+    st.caption("Biaya beli dipotong dari modal saat membeli; biaya jual (komisi + pajak) dipotong saat menjual. "
+               "Keduanya masuk fungsi tujuan, sehingga mengubah return, jumlah lot, dan pilihan saham.")
+    fb_pct = st.number_input("Biaya beli (% nilai beli)", min_value=0.01, max_value=2.0,
+                             value=round(config.TARIF_BELI_RIIL * 100, 4), step=0.01, format="%.4f")
+    fj_pct = st.number_input("Biaya jual (% nilai jual)", min_value=0.01, max_value=2.0,
+                             value=round(config.TARIF_JUAL_RIIL * 100, 4), step=0.01, format="%.4f")
+    beta_pct = st.number_input("Batas total biaya C7b (% modal)", min_value=0.1, max_value=5.0,
+                               value=config.BATAS_BIAYA_WAJIB * 100, step=0.1, format="%.2f")
+biaya_in = (fb_pct / 100, fj_pct / 100, beta_pct / 100)
 jalankan = st.sidebar.button("Jalankan", type="primary")
 
 st.title("Optimasi Alokasi Dana Saham LQ45")
@@ -71,20 +89,29 @@ st.caption("Maksimasi return ekspektasi dengan batas risiko σ_max, maksimum K s
 
 metode = tuple(runner.nama_metode(a, mode_param.startswith("terpilih")) for a in algo)
 if jalankan:
-    st.session_state["param"] = (nama_data, K, D, mult, metode, n_seed)
+    st.session_state["param"] = (nama_data, K, D, mult, metode, n_seed, biaya_in)
 param = st.session_state.get("param")
 if param is None or not param[4]:
     st.info("Atur parameter di sisi kiri, pilih minimal satu algoritma, lalu klik **Jalankan**.")
     st.stop()
 
-nama_data, K, D, mult, metode, n_seed = param
+nama_data, K, D, mult, metode, n_seed, biaya = param
 with st.spinner("Menjalankan algoritma..."):
     hasil, terbaik, trace, R_bf = hitung_semua(*param)
 w = muat_jendela(nama_data)
-P = buat_problem(w, K, D=D, mult=mult)
+P = buat_problem(w, K, D=D, mult=mult, **kw_biaya(biaya))
 r_uji = w["return_uji"]
 st.write(f"**{nama_data}** · latih {w['tanggal_latih_awal']} s.d. {w['tanggal_latih_akhir']} · "
          f"uji {w['tanggal_uji_awal']} s.d. {w['tanggal_uji_akhir']} · K = {K} · σ_max = {P.sigma_max:.4f}")
+st.caption(f"Biaya transaksi aktif: beli {P.biaya_beli:.4%}, jual {P.biaya_jual:.4%}"
+           + f", batas total biaya {biaya[2]:.2%} modal. Return (R) sudah bersih dari biaya.")
+
+
+def biaya_rp(lots):
+    """(biaya beli, perkiraan biaya jual setelah 1 tahun) dalam rupiah untuk lot tertentu."""
+    nilai = lots * P.harga_lot
+    return P.biaya_beli * nilai.sum(), P.biaya_jual * (nilai * (1 + P.mu)).sum()
+
 
 tabs = st.tabs(["Ringkasan", "Portofolio", "Proses", "Perbandingan", "Data uji", "Profil risiko", "Hasil penelitian", "Fase 2", "Tentang"])
 
@@ -94,12 +121,14 @@ with tabs[0]:
         b = terbaik[m]
         A = analisis(P, b.lots)
         st.subheader(f"{m} (seed terbaik {b.seed})")
-        c = st.columns(5)
+        c = st.columns(6)
         c[0].metric("Return ekspektasi / tahun", f"{b.R:.2%}")
         c[1].metric("Setara Rp / tahun", rp(b.R * P.D))
         c[2].metric("Nilai akhir (1 tahun)", rp(P.D * (1 + b.R)))
         c[3].metric("Sisa kas", rp(P.D - (b.lots * P.harga_lot).sum()), f"{A['kas']:.1%} dari modal")
         c[4].metric("Risiko σ", f"{b.sigma:.4f}", f"batas {P.sigma_max:.4f}", delta_color="off")
+        fb_, fj_ = biaya_rp(b.lots)
+        c[5].metric("Biaya transaksi", rp(fb_ + fj_), f"{(fb_ + fj_) / P.D:.2%} dari modal", delta_color="off")
         st.caption(f"{'Layak' if b.feasible else 'MELANGGAR batas risiko'} · {b.n_eval:,} evaluasi · "
                    f"{b.seconds:.2f} detik · solusi ditemukan pada evaluasi ke-{b.n_eval_best:,}")
 
@@ -121,7 +150,10 @@ with tabs[1]:
             st.table(pd.DataFrame({"Rupiah": {
                 "Modal": rp(r["modal"]), "Dana terpakai": rp(r["terpakai"]), "Sisa kas akhir": rp(r["kas_akhir"]),
                 "– kas sengaja (g0 × D)": rp(r["kas_sengaja"]), "– kelebihan cap / tak teralokasi": rp(r["kas_cap"]),
-                "– sisa pembulatan lot": rp(r["kas_pembulatan"])}}))
+                "– sisa pembulatan lot": rp(r["kas_pembulatan"]),
+                "Biaya beli (dipotong di awal)": rp(biaya_rp(b.lots)[0]),
+                "Biaya jual (perkiraan, akhir tahun)": rp(biaya_rp(b.lots)[1]),
+                "Total biaya transaksi": rp(sum(biaya_rp(b.lots)))}}))
             st.pyplot(viz.plot_bobot(P, b.lots, m))
 
 # ------------------------------------------------------------------ Proses
@@ -131,6 +163,12 @@ with tabs[2]:
     for m in metode:
         judul = f"{m}: proses pada seed terbaik ({terbaik[m].seed})"
         st.pyplot(viz.plot_proses_sa(trace[m], P, judul) if m == "SA" else viz.plot_proses(trace[m], P, judul))
+        if m.startswith("GATS"):                       # kontribusi Tabu Search pada run terbaik
+            t_ = trace[m]
+            n_ts = len(t_["ts_n_eval"])
+            naik = int(np.sum(np.array(t_["ts_R_sesudah"]) > np.array(t_["ts_R_sebelum"]) + 1e-12))
+            st.caption(f"Tabu Search dipanggil {n_ts} kali pada run ini dan memperbaiki individu elit pada {naik} panggilan; "
+                       f"restart (diversifikasi) total {int(np.sum(t_['ts_restart']))} kali.")
 
 # ------------------------------------------------------------------ GA vs PSO
 with tabs[3]:
@@ -168,6 +206,9 @@ with tabs[4]:
     for m in metode:
         s, k = komponen_akhir(P, terbaik[m].lots, r_uji)
         baris[m]["Di saham"], baris[m]["Di kas"] = rp(s), rp(k)
+        pos_ = terbaik[m].lots * P.harga_lot
+        saham_akhir = (np.prod(1.0 + r_uji, axis=0) @ pos_)
+        baris[m]["Biaya beli + jual (realisasi)"] = rp(P.biaya_beli * pos_.sum() + P.biaya_jual * saham_akhir)
     st.dataframe(pd.DataFrame(baris).T)
     st.caption("Data uji tidak dipakai saat optimasi; hasilnya jauh bisa berbeda dari ekspektasi in-sample.")
 
@@ -179,14 +220,14 @@ with tabs[5]:
                 + ". Data, K, modal, algoritma, dan jumlah seed mengikuti pengaturan di sisi kiri.")
     n_run = len(runner.PROFIL_RISIKO) * len(metode) * n_seed
     st.caption(f"Menjalankan {n_run} run ({len(runner.PROFIL_RISIKO)} profil × {len(metode)} algoritma × {n_seed} seed); "
-               "SA sekitar 4 detik per run.")
+               "SA sekitar 4 detik dan GATS sekitar 3 detik per run.")
     if st.button("Hitung analisis profil risiko"):
-        st.session_state["profil"] = (nama_data, K, D, metode, n_seed)
-    if st.session_state.get("profil") != (nama_data, K, D, metode, n_seed):
+        st.session_state["profil"] = (nama_data, K, D, metode, n_seed, biaya)
+    if st.session_state.get("profil") != (nama_data, K, D, metode, n_seed, biaya):
         st.info("Klik tombol di atas untuk menghitung (hasil untuk pengaturan ini belum ada).")
     else:
         with st.spinner("Menjalankan semua profil risiko..."):
-            profil_runs = hitung_profil(nama_data, K, D, metode, n_seed)
+            profil_runs = hitung_profil(nama_data, K, D, metode, n_seed, biaya)
         kurva = {p: {m: runner.konvergensi(rs) for m, rs in per.items()} for p, per in profil_runs.items()}
         smax = {p: w["sigma_max"][runner.PROFIL_RISIKO[p]] for p in profil_runs}
         st.pyplot(viz.plot_konvergensi_profil(kurva, smax))
@@ -335,9 +376,36 @@ with tabs[6]:
         st.caption(f"Semua run layak pada data latih, tetapi hanya {patuh:.0%} (rata-rata per sel) yang volatilitasnya masih di bawah σ_max "
                    "pada data uji: batas risiko dipenuhi saat optimasi, bukan jaminan pada periode berikutnya.")
 
+    st.subheader("Hasil GA-TS (notebook GATS, dengan biaya transaksi riil)")
+    f_gb = os.path.join(config.HASIL_DIR, "csv", "gats_parameter_beku.json")
+    f_gk = os.path.join(config.HASIL_DIR, "csv", "gats_kasus_tetap.csv")
+    f_gc = os.path.join(config.HASIL_DIR, "csv", "gats_kendala_biaya_total.csv")
+    if not (os.path.exists(f_gb) and os.path.exists(f_gk)):
+        st.info("Berkas hasil GA-TS belum ada di hasil/csv/ (jalankan notebooks/GATS_Portofolio_LQ45.ipynb).")
+    else:
+        gb = json.load(open(f_gb, encoding="utf-8"))
+        gk = pd.read_csv(f_gk)
+        st.write("Parameter beku GA-TS (penalaan " + f"{gb['data_penalaan']}, K = {gb['K']}): " + ", ".join(f"{k} = {v}" for k, v in gb["parameter"].items())
+                 + f"; median R penalaan {gb['median_R_penalaan']:.4f} vs awal {gb['median_R_awal']:.4f} (p = {gb['p_mannwhitney_vs_awal']:.3g}).")
+        st.caption("Kasus tetap, 30 seed per sel, biaya beli 0,19% dan biaya jual 0,39% dengan kendala C7a (modal menutup biaya beli dan jual); "
+                   "kelima algoritma pada masalah, biaya, dan seed yang sama.")
+        med5 = 100 * gk.groupby(["K", "algoritma"])["R"].median().unstack("algoritma")
+        st.markdown("**Median R bersih (%/tahun)**")
+        st.dataframe(med5.style.format("{:.3f}"))
+        if os.path.exists(f_gc):
+            gc = pd.read_csv(f_gc)
+            c7 = gc.groupby(["K", "skenario"]).agg(R=("R", "median"), saham=("saham", "median"), total=("total", "median")).reset_index()
+            c7["R"] = 100 * c7["R"]
+            c7["Total biaya (% modal)"] = 100 * c7["total"] / config.D_UTAMA
+            c7.columns = ["K", "Pengaturan", "Median R bersih (%)", "Dana saham (Rp)", "Total biaya (Rp)", "Total biaya (% modal)"]
+            st.markdown("**Kendala total biaya transaksi (C7)**: C7a menyisihkan modal untuk biaya beli dan jual; C7b membatasi total biaya terhadap modal")
+            st.dataframe(c7.style.format({"Median R bersih (%)": "{:.3f}", "Dana saham (Rp)": lambda v: rp(v), "Total biaya (Rp)": lambda v: rp(v),
+                                          "Total biaya (% modal)": "{:.3f}"}), hide_index=True)
+
 # ------------------------------------------------------------------ Fase 2
 with tabs[7]:
     st.subheader("Perbandingan keempat algoritma (Fase 2)")
+    st.caption("Catatan: hasil Fase 2 di tab ini dihitung tanpa biaya transaksi (eksperimen terdahulu); tab lain memakai biaya.")
     if not os.path.exists(f2_berkas):
         st.info("Hasil Fase 2 belum ada (jalankan python3 src/eksperimen.py).")
     else:
@@ -381,4 +449,8 @@ menghasilkan lot bulat. Hanya batas risiko yang bisa dilanggar → aturan kelaya
 
 **Anggaran.** Tiap run {config.BUDGET_EVAL:,} evaluasi (GA: populasi 100; PSO: swarm 40; DE: populasi 100, mutasi rand/1, crossover binomial; SA: satu solusi dengan kalibrasi temperatur awal, jadwal pendinginan geometrik, dan penerimaan Metropolis di bawah aturan Deb). SA lebih lambat per run (sekitar 4 detik), sedangkan DE sekitar 0,4 detik, jadi gunakan jumlah seed kecil untuk percobaan cepat.
 PSO "terpilih" memakai w = 1,0, c₁ = c₂ = 1,0, v_maks = 1,0 hasil penalaan Fase 1 pada jendela_1; "awal" memakai w = 0,7, c = 1,5, v_maks = 0,2 dari rencana.
+
+**GA-TS (hybrid GA + Tabu Search).** GA (populasi 50) menjelajah global; tiap beberapa generasi Tabu Search memperbaiki individu elit dengan K tetangga per iterasi, daftar tabu 9 gerakan, aspirasi,
+intensifikasi, dan diversifikasi restart. Anggaran 20.000 evaluasi dibagi bersama GA dan TS. Rancangan TS mengikuti García, Guijarro, dan Oliver (2018). Semua algoritma pada tab Ringkasan sampai Profil risiko dijalankan **dengan biaya transaksi** (tarif riil BEI secara bawaan: beli 0,1933%, jual 0,3933%; dapat diubah di sisi kiri, tidak dapat dimatikan).
+Biaya beli mengurangi modal yang bisa dibelikan saham, biaya jual masuk fungsi tujuan, dan modal harus menutup keduanya (C7a). Hasil tab Fase 2 memakai data tanpa biaya.
 """)

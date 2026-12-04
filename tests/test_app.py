@@ -27,7 +27,7 @@ def test_jalankan_dua_algoritma():
     at.run()
     assert not at.exception
     assert len(at.tabs) == 9
-    assert len(at.metric) >= 10                          # 5 metrik x 2 algoritma
+    assert len(at.metric) >= 12                          # 6 metrik x 2 algoritma
     assert any("Mann" in m.value for m in at.markdown)
 
 
@@ -67,3 +67,41 @@ def test_jalankan_de_dan_hasil_de_tampil():
     at.run()
     assert not at.exception
     assert any("Differential Evolution" in h.value for h in at.subheader)
+
+
+def test_jalankan_gats_dan_hasil_gats_tampil():
+    at = _app()
+    at.sidebar.multiselect[0].set_value(["GATS", "GA"])
+    at.sidebar.selectbox[1].select(3)
+    at.sidebar.slider[0].set_value(2)
+    at.sidebar.button[0].click()
+    at.run()
+    assert not at.exception
+    assert any("GATS" in c.value for c in at.caption) or any("GATS" in s_.value for s_ in at.subheader)
+    assert any("Hasil GA-TS" in h.value for h in at.subheader)
+    assert any("Tabu Search dipanggil" in c.value for c in at.caption)
+
+
+def test_biaya_transaksi_aktif_dan_mempengaruhi_hasil():
+    """Biaya selalu aktif, tampil di GUI, dan tarif yang lebih tinggi menurunkan return hasil optimasi."""
+    def jalan(fb, fj):
+        at = _app()
+        at.sidebar.multiselect[0].set_value(["GA"])
+        at.sidebar.selectbox[1].select(2)                # K = 2
+        at.sidebar.slider[0].set_value(2)
+        at.sidebar.number_input[1].set_value(fb)         # biaya beli (%)
+        at.sidebar.number_input[2].set_value(fj)         # biaya jual (%)
+        at.sidebar.number_input[3].set_value(5.0)        # beta maksimum agar C7b tidak menggigit
+        at.sidebar.button[0].click()
+        at.run()
+        assert not at.exception
+        biaya = [m for m in at.metric if m.label == "Biaya transaksi"]
+        assert biaya and biaya[0].value.startswith("Rp")
+        assert any("Biaya transaksi aktif" in c.value for c in at.caption)
+        R = [m for m in at.metric if m.label.startswith("Return ekspektasi")][0].value
+        return float(R.rstrip("%")), biaya[0].value
+
+    R_murah, _ = jalan(0.01, 0.01)
+    R_riil, biaya_riil = jalan(0.1933, 0.3933)
+    R_mahal, _ = jalan(1.0, 2.0)
+    assert R_murah > R_riil > R_mahal                    # biaya makin besar, return bersih makin kecil
