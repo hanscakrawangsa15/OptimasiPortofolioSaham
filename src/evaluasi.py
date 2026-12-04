@@ -17,12 +17,13 @@ def rincian_kas(x, P):
     pilih, w, g0 = bobot_target(x[None, :], P)
     lots, _, _ = decode_batch(x[None, :], P)
     terpakai = float((lots[0] * P.harga_lot).sum())
-    kas_akhir = P.D - terpakai
+    biaya = terpakai * P.biaya_beli
+    kas_akhir = P.D - terpakai - biaya
     kas_sengaja = float(g0[0] * P.D)
     kas_cap = max(0.0, float(P.D * (1.0 - g0[0] - w[0].sum())))
-    kas_bulat = kas_akhir - kas_sengaja - kas_cap                 # sisanya = efek pembulatan lot
+    kas_bulat = kas_akhir - kas_sengaja - kas_cap                 # sisanya = pembulatan lot (dan posisi yang dilepas)
     assert kas_bulat >= -1e-6, "sisa pembulatan tidak boleh negatif"
-    return dict(modal=P.D, terpakai=terpakai, kas_akhir=kas_akhir, kas_sengaja=kas_sengaja,
+    return dict(modal=P.D, terpakai=terpakai, biaya_transaksi=biaya, kas_akhir=kas_akhir, kas_sengaja=kas_sengaja,
                 kas_cap=kas_cap, kas_pembulatan=max(kas_bulat, 0.0))
 
 
@@ -30,12 +31,13 @@ def analisis(P, lots):
     """Penguraian return dan risiko satu portofolio (pecahan dari modal)."""
     nilai = lots * P.harga_lot
     w = nilai / P.D
-    kas = 1.0 - w.sum()
+    kas = 1.0 - w.sum() * (1.0 + P.biaya_beli)                    # biaya beli hilang; sisa dana berbunga r_f
     sigma = float(np.sqrt(w @ P.cov @ w))
     return dict(w=w, kas=kas, sigma=sigma,
                 R_saham=w * P.mu,                              # kontribusi return tiap saham
                 R_kas=kas * P.rf,                              # kontribusi kas (bernilai r_f)
-                R=float((w * P.mu).sum() + kas * P.rf),
+                R_biaya_jual=float(P.biaya_jual * (w * (1.0 + P.mu)).sum()),   # pengurang: biaya jual perkiraan
+                R=float((w * P.mu).sum() + kas * P.rf - P.biaya_jual * (w * (1.0 + P.mu)).sum()),
                 kontr_risiko=w * (P.cov @ w) / sigma ** 2)     # kontribusi tiap saham terhadap varians
 
 
@@ -53,7 +55,12 @@ def nilai_uji(P, lots, r_uji):
     """Nilai portofolio harian (Rp): tiap saham tumbuh sesuai return hariannya, kas tumbuh r_f."""
     pos = lots * P.harga_lot
     saham = np.cumprod(1.0 + r_uji, axis=0) @ pos
-    return saham + (P.D - pos.sum()) * (1.0 + P.rf) ** (np.arange(1, len(r_uji) + 1) / 252)
+    kas0 = P.D - pos.sum() * (1.0 + P.biaya_beli)                 # modal dikurangi pembelian beserta biaya beli
+    nilai = saham + kas0 * (1.0 + P.rf) ** (np.arange(1, len(r_uji) + 1) / 252)
+    if P.biaya_jual > 0.0:                                        # biaya jual hanya pada hari terakhir (realisasi)
+        nilai = nilai.copy()
+        nilai[-1] -= P.biaya_jual * saham[-1]
+    return nilai
 
 
 def metrik_uji(nilai, D, rf=config.RISK_FREE):
@@ -75,5 +82,5 @@ def komponen_akhir(P, lots, r_uji):
     """Nilai akhir (Rp) yang berada di saham dan di kas pada akhir periode uji."""
     pos = lots * P.harga_lot
     T = len(r_uji)
-    return (float(np.cumprod(1.0 + r_uji, axis=0)[-1] @ pos),
-            float((P.D - pos.sum()) * (1.0 + P.rf) ** (T / 252)))
+    saham = float(np.cumprod(1.0 + r_uji, axis=0)[-1] @ pos) * (1.0 - P.biaya_jual)
+    return (saham, float((P.D - pos.sum() * (1.0 + P.biaya_beli)) * (1.0 + P.rf) ** (T / 252)))

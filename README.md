@@ -84,18 +84,23 @@ python3 src/eksperimen.py    # Fase 2: 4 algoritma x 30 masalah x 30 seed = 3.60
 │   ├── parameter.py           Pembaca parameter beku Fase 1
 │   ├── stats.py               Peringkat, Wilcoxon berpasangan + Holm, ringkasan latih
 │   ├── laporan.py             Tabel dan gambar Bab 4 laporan
+│   ├── kromosom.py            Pemecahan kromosom langkah demi langkah dan demo operator GA (untuk penjelasan)
+│   ├── kendala.py             Demo kendala opsional (bobot minimum, batas sektor, biaya transaksi)
 │   ├── visualisasi.py         Grafik untuk GUI
 │   └── algorithms/
 │       ├── ga.py  pso.py  sa.py  de.py     Empat metaheuristik: run(problem, budget, seed, trace, **parameter)
+│       ├── gats.py                         Hybrid GA + Tabu Search (memetik), antarmuka sama
 │       └── brute_force_k2.py               Optimum sejati untuk K <= 2
 ├── notebooks/
 │   ├── GA_Portofolio_LQ45 fix.ipynb        GA: dekoder, fitness, hasil per K, data uji
 │   ├── PSO_Portofolio_LQ45.ipynb           PSO dan perbandingannya dengan GA
 │   ├── PSO_Fase1_Penalaan_LQ45.ipynb       Penalaan PSO awal (sebelum semai disamakan)
 │   ├── SA_Portofolio_LQ45.ipynb            SA: kalibrasi suhu, konvergensi, 30 seed
-│   └── DE_Portofolio_LQ45.ipynb            DE: kasus tetap dan walk-forward jendela 1–3
+│   ├── DE_Portofolio_LQ45.ipynb            DE: kasus tetap dan walk-forward jendela 1–3
+│   └── GATS_Portofolio_LQ45.ipynb          Hybrid GA-TS dengan biaya transaksi riil (hasil di hasil/csv/gats_*)
 ├── tests/                     Tes pytest untuk data, dekoder, fitness, algoritma, evaluasi, penalaan, eksperimen, dan GUI
 ├── data/
+│   ├── sektor.csv             Sektor tiap saham (Yahoo Finance) untuk batas sektor opsional
 │   ├── harga_close_raw.csv, harga_adjclose.csv, return_sederhana.csv, stock_splits.csv, ticker_dibuang.txt, metadata.json
 │   ├── laporan_data.md        Laporan kualitas data
 │   └── windows/               jendela_1..5.npz dan kasus_tetap.npz (statistik latih, harga beli, data uji)
@@ -106,6 +111,7 @@ python3 src/eksperimen.py    # Fase 2: 4 algoritma x 30 masalah x 30 seed = 3.60
 │   └── gambar/                Gambar Bab 4 (PNG)
 └── docs/
     ├── rujukan/               PDF rencana dan makalah sumber
+    ├── kendala_tambahan.md    Kendala opsional: perbandingan dengan kendala lama, alasan, hasil demo
     ├── hasil_bab4.md          Tabel dan gambar Bab 4 siap pakai (dibuat src/laporan.py)
     └── revisi_bab3_laporan.md Catatan penyesuaian Bab 3 laporan terhadap hasil eksperimen
 ```

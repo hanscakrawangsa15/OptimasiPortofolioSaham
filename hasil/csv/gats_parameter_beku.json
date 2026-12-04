@@ -1,0 +1,40 @@
+{
+  "parameter": {
+    "pop": 50,
+    "ts_tiap": 5,
+    "ts_iter": 20
+  },
+  "grid_parameter": {
+    "pop": 50,
+    "ts_tiap": 5,
+    "ts_iter": 20
+  },
+  "parameter_awal": {
+    "pop": 50,
+    "ts_tiap": 5,
+    "ts_iter": 20
+  },
+  "median_R_penalaan": 0.43139183339479,
+  "std_R_penalaan": 0.0034181736955310495,
+  "median_R_awal": 0.43139183339479,
+  "p_mannwhitney_vs_awal": 1.0,
+  "di_tepi_grid": [
+    "pop"
+  ],
+  "titik_diuji": 15,
+  "run_per_titik": 30,
+  "data_penalaan": "jendela_1",
+  "K": 7,
+  "pengali_risiko": 1.5,
+  "anggaran": 20000,
+  "kw_problem": {
+    "biaya_beli": 0.001933,
+    "biaya_jual": 0.003933,
+    "anggaran_biaya_jual": true
+  },
+  "seed_penalaan": [
+    100,
+    129
+  ],
+  "aturan": "median R tertinggi; selisih <= 0.001 -> std terkecil"
+}

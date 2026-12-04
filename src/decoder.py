@@ -1,4 +1,7 @@
-"""Dekoder kromosom 2N+1 -> lot bulat. Deterministik; hanya batas risiko yang bisa dilanggar."""
+"""Dekoder kromosom 2N+1 -> lot bulat. Deterministik; hanya batas risiko yang bisa dilanggar.
+
+Kendala opsional (default mati): batas sektor (sebelum pembulatan), biaya beli dan cadangan biaya jual C7a (dalam hitungan lot),
+batas total biaya C7b dan bobot minimum semi-kontinu (setelah pembulatan). Ketiganya hanya menurunkan atau menggeser bobot, sehingga kendala lama tetap terjamin."""
 import numpy as np
 
 _EPS = 1e-12
@@ -29,6 +32,37 @@ def _cap_redistribute(w, pilih, cap):
     return np.minimum(w, cap)
 
 
+def _cap_sektor(w, pilih, P):
+    """Batas total bobot per sektor. Kelebihan sektor dibagi ke saham terpilih di sektor yang masih longgar
+    (sebanding bobot, menghormati cap per saham). Langkah terakhir hanya MENURUNKAN bobot, sehingga batas
+    sektor dan cap saham pasti terpenuhi; yang tak bisa dibagi menjadi kas."""
+    S = np.zeros((P.n, len(P.nama_sektor)))
+    S[np.arange(P.n), P.sektor] = 1.0
+    cs = P.cap_sektor
+
+    def skala_turun(w):
+        jumlah = w @ S
+        return w * (np.where(jumlah > cs + _EPS, cs / np.maximum(jumlah, _EPS), 1.0) @ S.T)
+
+    for _ in range(2 * P.n):
+        if not ((w @ S) > cs + _EPS).any():
+            break
+        w_baru = skala_turun(w)
+        bebas = (((w_baru @ S) < cs - _EPS).astype(float) @ S.T) > 0
+        layak = pilih & bebas
+        if P.cap < 1.0:
+            layak &= w_baru < P.cap - _EPS
+        lepas = (w - w_baru).sum(1, keepdims=True)
+        dasar = np.where(layak, w_baru, 0.0)
+        ds = dasar.sum(1, keepdims=True)
+        dasar = np.where(ds > 0, dasar, layak.astype(float))
+        ds = dasar.sum(1, keepdims=True)
+        w = w_baru + np.where(ds > 0, lepas * dasar / np.where(ds > 0, ds, 1.0), 0.0)
+        if P.cap < 1.0:
+            w = np.minimum(w, P.cap)
+    return skala_turun(w)
+
+
 def bobot_target(X, P):
     """Kromosom (M, 2N+1) -> (himpunan terpilih (M,N) bool, bobot target (M,N), g0 (M,))."""
     X = np.atleast_2d(np.asarray(X, float))
@@ -53,15 +87,25 @@ def bobot_target(X, P):
 
     if P.cap < 1.0:
         w = _cap_redistribute(w, pilih, P.cap)
+    if P.sektor is not None and P.cap_sektor < 1.0:
+        w = _cap_sektor(w, pilih, P)
     return pilih, w, g0
 
 
 def decode_batch(X, P):
     """Kromosom (M, 2N+1) -> (lots (M,N) int, bobot akhir (M,N), kas (M,))."""
     pilih, w, g0 = bobot_target(X, P)
-    lots = np.floor(w * P.D / P.harga_lot).astype(np.int64)
+    lots = np.floor(w * P.D / (P.harga_lot * P.faktor_dana)).astype(np.int64)   # biaya beli (dan biaya jual bila C7a) ikut dalam dana
+    if P.batas_biaya is not None:                         # (C7b) total biaya transaksi <= batas_biaya x D: kecilkan semua lot berbanding lurus
+        biaya = ((lots * P.harga_lot) * P.faktor_biaya).sum(1)
+        skala = np.where(biaya > P.batas_biaya * P.D, P.batas_biaya * P.D / np.maximum(biaya, 1e-300), 1.0)
+        lots = np.floor(lots * skala[:, None]).astype(np.int64)
     w_akhir = lots * P.harga_lot / P.D
-    kas = np.maximum(1.0 - w_akhir.sum(1), 0.0)
+    if P.w_min > 0.0:                                     # semi-kontinu: posisi di bawah w_min dilepas (jadi kas)
+        buang = (lots > 0) & (w_akhir < P.w_min - _EPS)
+        lots = np.where(buang, 0, lots)
+        w_akhir = lots * P.harga_lot / P.D
+    kas = np.maximum(1.0 - w_akhir.sum(1) * (1.0 + P.biaya_beli), 0.0)    # biaya beli hilang; sisa dana berbunga r_f
     return lots, w_akhir, kas
 
 

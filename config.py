@@ -60,3 +60,13 @@ TUNING_MULT = 1.5
 TUNING_SEEDS = tuple(range(100, 130))    # terpisah dari seed evaluasi akhir (0..29)
 TUNING_TOLERANSI = 0.001                 # selisih median <= ini dianggap seri; menang yang simpangan bakunya terkecil
 SEEDS_FASE2 = tuple(range(30))           # seed sama untuk semua algoritma pada Fase 2
+
+
+# ---- Kendala opsional (default MATI; hasil Fase 1/2 dihitung tanpa ini) ----
+W_MIN = 0.0                              # bobot minimum saham yang dipegang (semi-kontinu); 0 = mati
+CAP_SEKTOR = 1.0                         # batas total bobot per sektor; 1.0 = mati
+BIAYA_BELI = 0.0                         # biaya beli sebagai pecahan nilai transaksi (asumsi, bergantung broker)
+BIAYA_JUAL = 0.0                         # biaya jual (+ pajak) pada akhir periode uji
+SEKTOR_CSV = "sektor.csv"                # data/sektor.csv (sektor Yahoo Finance, bukan IDX-IC)
+ANGGARAN_BIAYA_JUAL = False              # (C7a) modal harus cukup menutup biaya beli DAN biaya jual perkiraan; False = mati
+BATAS_BIAYA = None                       # (C7b) total biaya transaksi <= BATAS_BIAYA x modal (mis. 0,005 = 0,5%); None = mati

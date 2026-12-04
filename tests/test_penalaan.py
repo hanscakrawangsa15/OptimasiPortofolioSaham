@@ -71,3 +71,37 @@ def test_perluasan_grid_hanya_di_tepi_dan_sesuai_batas_alami():
     assert max(penalaan.perluas("DE", g, {"F": 0.9, "CR": 1.0})["CR"]) == 1.0           # CR tidak melebihi 1
     pso_g = {"w": [0.7, 1.0], "c": [1.0, 2.0]}
     assert max(penalaan.perluas("PSO", pso_g, {"w": 1.0, "c": 1.0})["w"]) == 1.0   # w batas alami 1,0
+
+
+# ------------------------------------------------------------------ GATS dan masalah dengan biaya transaksi
+def test_gats_terdaftar_dengan_parameter_awal_di_grid():
+    assert "GATS" in penalaan.MODUL and "GATS" in penalaan.RUANG and "GATS" not in penalaan.ALGO_UTAMA
+    nilai = {}
+    for _, grid in penalaan.RUANG["GATS"]:
+        for k, v in grid.items():
+            nilai.setdefault(k, set()).update(v)
+    for k, v in penalaan.AWAL["GATS"].items():
+        assert v in nilai[k]
+
+
+def test_tala_dengan_kw_problem_memakai_biaya():
+    ruang = [("A", {"pop": [50, 100]})]
+    fee = dict(biaya_beli=0.0019, biaya_jual=0.0039)
+    d0, b0 = penalaan.tala("GATS", seeds=(100, 101), budget=1500, ruang=ruang, proses=1, cetak=lambda *_: None)
+    d1, b1 = penalaan.tala("GATS", seeds=(100, 101), budget=1500, ruang=ruang, proses=1, cetak=lambda *_: None, kw_problem=fee)
+    assert (d1["R"].to_numpy() < d0["R"].to_numpy() + 1e-12).all() and not np.allclose(d1["R"], d0["R"])   # biaya menurunkan R
+    assert b1["kw_problem"] == fee and b0["kw_problem"] == {}
+
+
+def test_main_default_hanya_empat_algoritma_utama(monkeypatch):
+    dipanggil = []
+
+    def palsu(a, **kw):
+        dipanggil.append(a)
+        raise RuntimeError("berhenti")
+
+    monkeypatch.setattr(penalaan, "tala", palsu)
+    with pytest.raises(RuntimeError):
+        penalaan.main(proses=1)
+    assert dipanggil == ["GA"]                                       # urutan daftar bawaan dimulai dari GA
+    assert penalaan.ALGO_UTAMA == ("GA", "PSO", "SA", "DE") and "GATS" not in penalaan.ALGO_UTAMA

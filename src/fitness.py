@@ -9,6 +9,8 @@ from problem import Result
 def hitung(lots, w, kas, P):
     """Objektif R dan pelanggaran risiko untuk sekumpulan portofolio (batch)."""
     R = w @ P.mu + kas * P.rf
+    if P.biaya_jual > 0.0:                      # biaya jual (+ pajak) atas nilai jual perkiraan w (1 + mu) di akhir periode
+        R = R - P.biaya_jual * (w * (1.0 + P.mu)).sum(1)
     var = np.einsum("ij,jk,ik->i", w, P.cov, w)
     sigma = np.sqrt(np.maximum(var, 0.0))
     viol = np.maximum(0.0, sigma - P.sigma_max)

@@ -2,9 +2,9 @@
 import numpy as np
 from scipy.stats import mannwhitneyu
 
-from algorithms import ga, pso, sa, de
+from algorithms import ga, gats, pso, sa, de
 from fitness import deb_better
-from parameter import kw_terpilih
+from parameter import BERKAS_GATS, kw_terpilih
 
 def _ga(P, seed, trace, kw):
     return ga.run(P, seed=seed, trace=trace, **kw)
@@ -38,6 +38,9 @@ METODE = {
     "DE": lambda P, seed, trace: _de(P, seed, trace, {}),
     "DE awal": lambda P, seed, trace: _de(P, seed, trace, {}),
     "DE terpilih": lambda P, seed, trace: _de(P, seed, trace, kw_terpilih("DE")),
+    "GATS": lambda P, seed, trace: gats.run(P, seed=seed, trace=trace),
+    "GATS awal": lambda P, seed, trace: gats.run(P, seed=seed, trace=trace),
+    "GATS terpilih": lambda P, seed, trace: gats.run(P, seed=seed, trace=trace, **kw_terpilih("GATS", BERKAS_GATS)),
 }
 
 
