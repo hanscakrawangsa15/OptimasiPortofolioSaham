@@ -17,6 +17,14 @@ class Problem:
     rf: float = 0.05
     tickers: tuple = ()
     label: str = ""
+    w_min: float = 0.0        # bobot minimum saham yang dipegang (semi-kontinu); 0 = mati
+    sektor: np.ndarray = None  # (N,) indeks sektor tiap saham; None = tanpa batas sektor
+    nama_sektor: tuple = ()
+    cap_sektor: float = 1.0   # batas total bobot per sektor; 1.0 = mati
+    biaya_beli: float = 0.0   # biaya beli (pecahan nilai transaksi)
+    biaya_jual: float = 0.0   # biaya jual saat akhir periode uji
+    anggaran_biaya_jual: bool = False   # (C7a) anggaran dana juga menyisihkan biaya jual perkiraan
+    batas_biaya: float = None           # (C7b) total biaya transaksi <= batas_biaya x D; None = mati
 
     @property
     def n(self) -> int:                 # jumlah saham N
@@ -31,8 +39,17 @@ class Problem:
         return self.lot * self.price
 
     @property
-    def layak_beli(self) -> np.ndarray:  # saham yang 1 lot-nya muat dalam D x cap
-        return self.harga_lot <= self.D * self.cap
+    def faktor_dana(self) -> np.ndarray:  # dana per rupiah nilai saham: 1 + f_b (+ f_j (1 + mu_i) bila C7a aktif)
+        tambahan = self.biaya_jual * (1.0 + self.mu) if self.anggaran_biaya_jual else 0.0
+        return np.full(self.n, 1.0 + self.biaya_beli) + tambahan
+
+    @property
+    def faktor_biaya(self) -> np.ndarray:  # total biaya transaksi per rupiah nilai saham: f_b + f_j (1 + mu_i)
+        return self.biaya_beli + self.biaya_jual * (1.0 + self.mu)
+
+    @property
+    def layak_beli(self) -> np.ndarray:  # saham yang 1 lot-nya beserta biaya muat dalam D x cap
+        return self.harga_lot * self.faktor_dana <= self.D * self.cap
 
     @property
     def vol(self) -> np.ndarray:        # volatilitas tahunan tiap saham

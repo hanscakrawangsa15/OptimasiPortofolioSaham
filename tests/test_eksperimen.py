@@ -98,3 +98,27 @@ def test_acuan_dan_ringkasan_latih():
     assert r.loc["GA", "sukses"] == pytest.approx(0.5)                      # ambang 0,297: hanya 0,30 dan 0,30 yang lolos
     assert r.loc["GA", "median"] == pytest.approx(0.295) and r.loc["GA", "layak"] == 1.0
     assert {"mean", "std", "min", "max", "eval_terbaik", "detik"} <= set(r.columns)
+
+
+def test_jalankan_dengan_kw_problem_biaya_dan_gats():
+    from data import buat_problem, muat_jendela
+    from evaluasi import analisis
+    fee = dict(biaya_beli=0.0019, biaya_jual=0.0039)
+    d = eksperimen.jalankan(algoritma=("GATS", "GA"), masalah=[("jendela_3", 5)], seeds=(0,), budget=1500, proses=1,
+                            kw={"GATS": {}, "GA": {}}, kw_problem=fee, cetak=lambda *_: None)
+    assert set(d["algoritma"]) == {"GATS", "GA"} and (d["n_eval"] == 1500).all()
+    P = buat_problem(muat_jendela("jendela_3"), 5, **fee)
+    for _, r in d.iterrows():
+        lots = np.array([int(v) for v in r["lots"].split(";")])
+        assert analisis(P, lots)["R"] == pytest.approx(r["R"], abs=1e-9)      # R yang dicatat = R pada masalah berbiaya
+        assert (lots * P.harga_lot * (1 + P.biaya_beli)).sum() <= P.D + 1e-6
+
+
+def test_jalankan_riwayat_format_panjang_dan_monoton():
+    h = eksperimen.jalankan_riwayat(algoritma=("GATS", "GA"), masalah=[("jendela_3", 5)], seeds=(0, 1), budget=2000,
+                                    proses=1, kw={"GATS": {}, "GA": {}}, kw_problem=dict(biaya_beli=0.0019, biaya_jual=0.0039))
+    assert list(h.columns) == ["algoritma", "data", "K", "seed", "n_eval", "R"]
+    assert len(h) == 2 * 2 * (2000 // config.HISTORY_STEP)
+    for _, g in h.groupby(["algoritma", "seed"]):
+        r = g.sort_values("n_eval")["R"].dropna().to_numpy()
+        assert (np.diff(r) >= -1e-12).all() and g["n_eval"].max() == 2000

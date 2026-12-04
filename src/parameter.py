@@ -5,6 +5,7 @@ import os
 import config
 
 BERKAS_BEKU = os.path.join(config.HASIL_DIR, "csv", "fase1_parameter_beku.json")
+BERKAS_GATS = os.path.join(config.HASIL_DIR, "csv", "gats_parameter_beku.json")   # GATS ditala terpisah (dengan biaya transaksi)
 
 
 def muat_beku(path=None):

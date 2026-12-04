@@ -38,9 +38,9 @@ def _muat(data):
 
 
 def _satu_run(argumen):
-    algoritma, data, K, seed, budget, kw = argumen
+    algoritma, data, K, seed, budget, kw, *sisa = argumen
     w = _muat(data)
-    P = buat_problem(w, K, mult=config.TUNING_MULT)
+    P = buat_problem(w, K, mult=config.TUNING_MULT, **(sisa[0] if sisa else {}))
     r = MODUL[algoritma].run(P, budget=budget, seed=seed, **kw)
     r_uji = w["return_uji"]
     nilai = nilai_uji(P, r.lots, r_uji)
@@ -59,11 +59,11 @@ def _satu_run(argumen):
 
 
 def jalankan(algoritma=ALGORITMA, masalah=None, seeds=config.SEEDS_FASE2, budget=config.BUDGET_EVAL,
-             proses=None, kw=None, cetak=print):
+             proses=None, kw=None, cetak=print, kw_problem=None):
     """Jalankan (algoritma x masalah x seed). kw = {algoritma: parameter}; bawaan: parameter beku Fase 1."""
     masalah = masalah or daftar_masalah()
     kw = kw or {a: kw_terpilih(a) for a in algoritma}
-    tugas = [(a, d, K, s, budget, kw[a]) for (d, K) in masalah for a in algoritma for s in seeds]
+    tugas = [(a, d, K, s, budget, kw[a], dict(kw_problem or {})) for (d, K) in masalah for a in algoritma for s in seeds]
     t0 = time.perf_counter()
     if proses and proses > 1:
         with ProcessPoolExecutor(max_workers=proses) as ex:
@@ -72,6 +72,27 @@ def jalankan(algoritma=ALGORITMA, masalah=None, seeds=config.SEEDS_FASE2, budget
         hasil = [_satu_run(t) for t in tugas]
     cetak(f"{len(hasil)} run selesai dalam {time.perf_counter() - t0:.1f} dtk")
     return pd.DataFrame(hasil)
+
+
+def _run_riwayat(argumen):
+    algoritma, data, K, seed, budget, kw, kw_problem = argumen
+    P = buat_problem(_muat(data), K, mult=config.TUNING_MULT, **kw_problem)
+    r = MODUL[algoritma].run(P, budget=budget, seed=seed, **kw)
+    return [(algoritma, data, K, seed, int(n), v) for n, v in r.history]
+
+
+def jalankan_riwayat(algoritma=ALGORITMA, masalah=None, seeds=config.SEEDS_FASE2, budget=config.BUDGET_EVAL,
+                     proses=None, kw=None, kw_problem=None):
+    """Riwayat konvergensi (R terbaik layak tiap HISTORY_STEP evaluasi) dalam format panjang."""
+    masalah = masalah or daftar_masalah()
+    kw = kw or {a: kw_terpilih(a) for a in algoritma}
+    tugas = [(a, d, K, s, budget, kw[a], dict(kw_problem or {})) for (d, K) in masalah for a in algoritma for s in seeds]
+    if proses and proses > 1:
+        with ProcessPoolExecutor(max_workers=proses) as ex:
+            hasil = list(ex.map(_run_riwayat, tugas, chunksize=max(1, len(tugas) // (proses * 16))))
+    else:
+        hasil = [_run_riwayat(t) for t in tugas]
+    return pd.DataFrame([b for h in hasil for b in h], columns=["algoritma", "data", "K", "seed", "n_eval", "R"])
 
 
 def main(proses=None):
