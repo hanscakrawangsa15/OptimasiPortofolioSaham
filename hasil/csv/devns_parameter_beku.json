@@ -1,0 +1,32 @@
+{
+  "DEVNS": {
+    "parameter": {
+      "pop": 100,
+      "F": 0.1,
+      "CR": 0.5,
+      "interval": 5,
+      "kuota_vns": 100,
+      "batch_local": 10
+    },
+    "tuning_seeds": [
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109
+    ],
+    "fees": {
+      "biaya_beli": 0.0019,
+      "biaya_jual": 0.0039,
+      "anggaran_biaya_jual": true,
+      "batas_biaya": 0.005
+    },
+    "versi": "v2_lot_aware",
+    "catatan": "Interval/kuota dari penalaan v1, dipertahankan tanpa penalaan ulang pada v2."
+  }
+}
