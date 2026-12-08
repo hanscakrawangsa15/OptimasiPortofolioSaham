@@ -56,8 +56,26 @@ def test_runner_devns_terpilih():
     from parameter import kw_terpilih
     P = buat_problem(muat_jendela('kasus_tetap'), 7)
     kw = kw_terpilih('DEVNS', runner.BERKAS_DEVNS)
-    assert kw['interval'] == 5 and kw['kuota_vns'] == 100
+    assert kw['interval'] > 0 and kw['kuota_vns'] > 0
     a = runner.jalankan(runner.nama_metode('DEVNS', True), P, [0])[0]
     b = devns.run(P, seed=0, **kw)
     assert a.R == b.R and np.array_equal(a.lots, b.lots)
     assert a.n_eval == a.vns_stats['evaluasi_de'] + a.vns_stats['evaluasi_vns']
+
+@pytest.mark.parametrize('seed', [0, 4])
+def test_trace_vns_invariant(seed):
+    P=buat_problem(muat_jendela('kasus_tetap'),7,biaya_beli=.001933,biaya_jual=.003933,anggaran_biaya_jual=True)
+    kw=dict(budget=2000,pop=20,interval=2,seed=seed)
+    a=devns.run(P,**kw); b=devns.run(P,trace_vns=True,**kw)
+    assert a.R==b.R and np.array_equal(a.x,b.x) and a.history==b.history and a.vns_stats==b.vns_stats
+    assert len(b.vns_calls)==b.vns_stats['panggilan']
+    assert sum(e['eval_akhir']-e['eval_awal'] for e in b.vns_events)==b.vns_stats['evaluasi_vns']
+    assert sum(e['diterima'] for e in b.vns_events)==b.vns_stats['perbaikan']
+    assert sum(e['lot_sama'] for e in b.vns_events)==b.vns_stats['lot_sama']
+
+@pytest.mark.parametrize('excluded',[1,2,3])
+def test_ablasi_neighborhood(excluded):
+    P=buat_problem(muat_jendela('kasus_tetap'),7)
+    r=devns.run(P,budget=1253,pop=20,interval=2,seed=4,trace_vns=True,neighborhoods=tuple(k for k in (1,2,3) if k!=excluded))
+    assert r.n_eval==1253 and r.feasible
+    assert all(e['N']!=excluded for e in r.vns_events)

@@ -62,15 +62,22 @@ def lot_move(x, lots, P, rng, k):
     return encode_lots(x, a, P)
 
 
-def vns(x, score, P, ev, rng, quota, batch, stats):
+def vns(x, score, P, ev, rng, quota, batch, stats, neighborhoods=(1, 2, 3), events=None):
     """Shaking plus bounded lot-aware local search; all scored candidates count."""
     akhir = min(ev.budget, ev.n_eval + quota)
-    k, sukses = 1, 0
-    while k <= 3 and ev.n_eval < akhir:
+    idx, sukses = 0, 0
+    while idx < len(neighborhoods) and ev.n_eval < akhir:
+        k = neighborhoods[idx]
+        before = ev.n_eval
+        old = score
+        same_before = stats["lot_sama"]
+        accepted = False
         lots = decode_batch(x, P)[0][0]
         y = lot_move(x, lots, P, rng, k)
         if y is None:
-            k += 1
+            if events is not None:
+                events.append(dict(N=k, eval_awal=before, eval_akhir=before, R_awal=old[0], R_akhir=old[0], viol_awal=old[2], viol_akhir=old[2], diterima=False, lot_sama=0, tersedia=False))
+            idx += 1
             continue
         ly = decode_batch(y, P)[0][0]
         stats['kandidat_vns'] += 1
@@ -78,7 +85,7 @@ def vns(x, score, P, ev, rng, quota, batch, stats):
         r, s, v = (a[0] for a in ev.evaluate(y))
         sy = (r, s, v)
         m = min(batch, akhir - ev.n_eval)
-        if m:
+        if m and 1 in neighborhoods:
             candidates = [lot_move(y, ly, P, rng, 1) for _ in range(m)]
             z = np.array([a for a in candidates if a is not None])
             if len(z):
@@ -92,9 +99,12 @@ def vns(x, score, P, ev, rng, quota, batch, stats):
         if deb_lebih_baik(sy[0], sy[2], score[0], score[2]):
             x, score = y, sy
             sukses += 1
-            k = 1
+            accepted = True
+            idx = 0
         else:
-            k += 1
+            idx += 1
+        if events is not None:
+            events.append(dict(N=k, eval_awal=before, eval_akhir=ev.n_eval, R_awal=old[0], R_akhir=score[0], viol_awal=old[2], viol_akhir=score[2], diterima=accepted, lot_sama=stats["lot_sama"]-same_before, tersedia=True))
     return x, score, sukses
 
 def run(P, budget=config.BUDGET_EVAL, seed=0, trace=False, **kw):
@@ -113,6 +123,12 @@ def run(P, budget=config.BUDGET_EVAL, seed=0, trace=False, **kw):
     interval, quota, batch = (int(prm[k]) for k in ("interval", "kuota_vns", "batch_local"))
     if interval < 1 or quota < 0 or batch < 1:
         raise ValueError("Parameter VNS tidak valid")
+    neighborhoods = tuple(prm.get("neighborhoods", (1, 2, 3)))
+    if not neighborhoods or len(set(neighborhoods)) != len(neighborhoods) or not set(neighborhoods) <= {1,2,3}:
+        raise ValueError("neighborhoods harus subset unik dari 1,2,3")
+    record = bool(prm.get("trace_vns", False))
+    events = [] if record else None
+    calls = [] if record else None
     rng = np.random.default_rng(seed)
     rng_vns = np.random.default_rng(np.random.SeedSequence([seed, 1]))
     generasi = panggilan = evaluasi_vns = perbaikan = 0
@@ -160,11 +176,16 @@ def run(P, budget=config.BUDGET_EVAL, seed=0, trace=False, **kw):
         if quota and generasi % interval == 0 and ev.n_eval < budget:
             j = deb_urut(R, viol)[0]
             sebelum = ev.n_eval
+            old = (R[j], sigma[j], viol[j])
+            local_events = [] if record else None
             x[j], (R[j], sigma[j], viol[j]), sukses = vns(
-                x[j], (R[j], sigma[j], viol[j]), P, ev, rng_vns, quota, batch, stats)
+                x[j], (R[j], sigma[j], viol[j]), P, ev, rng_vns, quota, batch, stats, neighborhoods, local_events)
             panggilan += 1
             evaluasi_vns += ev.n_eval - sebelum
             perbaikan += sukses
+            if record:
+                calls.append(dict(panggilan=panggilan, generasi=generasi, eval_awal=sebelum, eval_akhir=ev.n_eval, R_awal=old[0], R_akhir=R[j], viol_awal=old[2], viol_akhir=viol[j], perbaikan=sukses))
+                events.extend(dict(panggilan=panggilan, generasi=generasi, **e) for e in local_events)
         catat()
 
     result = ev.hasil(seed, time.perf_counter() - start)
@@ -172,4 +193,7 @@ def run(P, budget=config.BUDGET_EVAL, seed=0, trace=False, **kw):
         result.trace = {k: np.asarray(v) for k, v in trace_data.items()}
     result.vns_stats = dict(panggilan=panggilan, evaluasi_vns=evaluasi_vns,
                             evaluasi_de=ev.n_eval-evaluasi_vns, perbaikan=perbaikan, **stats)
+    if record:
+        result.vns_calls = calls
+        result.vns_events = events
     return result

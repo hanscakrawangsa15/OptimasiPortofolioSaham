@@ -4,9 +4,15 @@
       "pop": 100,
       "F": 0.1,
       "CR": 0.5,
+      "n_seed": null,
       "interval": 5,
       "kuota_vns": 100,
       "batch_local": 10
+    },
+    "fees": {
+      "biaya_beli": 0.001933,
+      "biaya_jual": 0.003933,
+      "anggaran_biaya_jual": true
     },
     "tuning_seeds": [
       100,
@@ -18,15 +24,33 @@
       106,
       107,
       108,
-      109
+      109,
+      110,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116,
+      117,
+      118,
+      119,
+      120,
+      121,
+      122,
+      123,
+      124,
+      125,
+      126,
+      127,
+      128,
+      129
     ],
-    "fees": {
-      "biaya_beli": 0.0019,
-      "biaya_jual": 0.0039,
-      "anggaran_biaya_jual": true,
-      "batas_biaya": 0.005
-    },
-    "versi": "v2_lot_aware",
-    "catatan": "Interval/kuota dari penalaan v1, dipertahankan tanpa penalaan ulang pada v2."
+    "anggaran": 20000,
+    "median_R_penalaan": 0.43770750151980714,
+    "std_R_penalaan": 0.00294977426251532,
+    "aturan": "median dalam toleransi 0.001, std terkecil, lalu median tertinggi; grid tetap 6 titik",
+    "versi": "v2_lot_aware_trace",
+    "smoke": false
   }
 }
