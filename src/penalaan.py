@@ -23,10 +23,18 @@ if __package__ is None:                                   # dijalankan sebagai s
             sys.path.insert(0, _p)
 
 import config
-from algorithms import de, ga, gats, pso, sa
+from algorithms import de, ga, gats, pso, pso_sa, sa
 from data import buat_problem, muat_jendela
 
-MODUL = {"GA": ga, "PSO": pso, "SA": sa, "DE": de, "GATS": gats}
+MODUL = {
+    "GA": ga,
+    "PSO": pso,
+    "SA": sa,
+    "DE": de,
+    "GATS": gats,
+    "PSO-SA": pso_sa,
+}
+
 ALGO_UTAMA = ("GA", "PSO", "SA", "DE")      # algoritma yang ditala pada Fase 1 utama; GATS ditala di notebook-nya sendiri
 
 # Parameter awal (PDF) yang harus ikut dalam grid sebagai pembanding. SA: T0 dikalibrasi dari peluang penerimaan awal
