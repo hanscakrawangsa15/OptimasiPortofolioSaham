@@ -8,7 +8,7 @@ if "ipykernel" not in sys.modules:          # di dalam notebook, jangan menggant
 import matplotlib.pyplot as plt
 import numpy as np
 
-WARNA = {"GA": "#0072B2", "PSO": "#D55E00", "SA": "#CC79A7", "DE": "#009E73", "GATS": "#8C564B"}
+WARNA = {"GA": "#0072B2", "PSO": "#D55E00", "SA": "#CC79A7", "DE": "#009E73", "GATS": "#8C564B", "PSO-SA": "#E69F00", "DEVNS": "#56B4E9"}
 
 
 def warna(metode):
@@ -120,6 +120,26 @@ def plot_proses(trace, P, judul):
                         for R, v in zip(trace["R"], trace["viol"])])
     axs[3].plot(np.fmax.accumulate(np.nan_to_num(terbaik, nan=-np.inf)), color="#0072B2")
     axs[3].set(title="R terbaik s.d. iterasi ini", xlabel="iterasi"); axs[3].grid(alpha=0.3)
+    fig.suptitle(judul)
+    fig.tight_layout()
+    return fig
+
+
+def plot_proses_psosa(trace, P, judul, riwayat):
+    """Proses satu run PSO-SA: R dan risiko solusi terbaik terhadap evaluasi, plus jumlah panggilan SA."""
+    n = np.asarray(trace["n_eval"])
+    fig, axs = plt.subplots(1, 3, figsize=(14, 3.4))
+    ev_, R_ = np.array(riwayat, float).T          # riwayat Evaluator: memuat juga titik terbaik yang dilewati SA
+    axs[0].plot(ev_, R_, color=WARNA["PSO-SA"])
+    axs[0].set(title="R terbaik yang layak", xlabel="Evaluasi", ylabel="R")
+    axs[1].plot(n, trace["gbest_sigma"], color=WARNA["PSO-SA"])
+    axs[1].axhline(P.sigma_max, color="#999999", ls="--", label="batas σ_max")
+    axs[1].set(title="Risiko solusi terbaik", xlabel="Evaluasi", ylabel="σ")
+    axs[1].legend(fontsize=8)
+    axs[2].step(n, trace["sa_calls"], where="post", color=WARNA["PSO-SA"])
+    axs[2].set(title="Panggilan SA (kumulatif)", xlabel="Evaluasi")
+    for ax in axs:
+        ax.grid(alpha=0.3)
     fig.suptitle(judul)
     fig.tight_layout()
     return fig

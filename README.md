@@ -30,7 +30,7 @@ python3 src/scrappingdata.py
 streamlit run app.py          # jalankan dari folder utama repo
 ```
 
-Di sisi kiri pilih data (kasus tetap atau jendela 1–5), K, modal, batas risiko, algoritma (GA, PSO, SA, DE), jumlah seed,
+Di sisi kiri pilih data (kasus tetap atau jendela 1–5), K, modal, batas risiko, algoritma (hybrid GA-TS, PSO-SA, DE-VNS; pembanding GA, PSO, SA, DE), jumlah seed,
 dan jenis parameter (terpilih hasil Fase 1 atau awal dari rencana), lalu klik **Jalankan**.
 
 | Tab | Isi |
@@ -41,8 +41,9 @@ dan jenis parameter (terpilih hasil Fase 1 atau awal dari rencana), lalu klik **
 | Perbandingan | Statistik antar-seed, boxplot, uji Mann–Whitney |
 | Data uji | Nilai portofolio beli-dan-tahan pada periode uji |
 | Profil risiko | Konvergensi untuk profil Konservatif (1,5×), Moderat (2,0×), Agresif (2,5×) |
+| Hybrid | Perbandingan GA-TS, PSO-SA, dan DE-VNS, plus rincian dan gambar dari notebook masing-masing |
 | Hasil penelitian | Hasil penalaan Fase 1, hasil SA 30 seed, dan hasil notebook DE |
-| Fase 2 | Peringkat, uji Wilcoxon–Holm, dan hasil out-of-sample keempat algoritma |
+| Fase 2 | Peringkat, uji Wilcoxon–Holm, dan hasil out-of-sample GA, PSO, SA, DE, dan PSO-SA |
 | Tentang | Ringkasan masalah dan parameter |
 
 ## Eksperimen (Fase 1 dan Fase 2)

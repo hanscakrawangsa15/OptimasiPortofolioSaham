@@ -26,8 +26,8 @@ def test_jalankan_dua_algoritma():
     at.sidebar.button[0].click()
     at.run()
     assert not at.exception
-    assert len(at.tabs) == 9
-    assert len(at.metric) >= 12                          # 6 metrik x 2 algoritma
+    assert len(at.tabs) == 13                            # 10 tab utama + 3 tab detail hybrid
+    assert len(at.metric) >= 18                          # 6 metrik x 3 hybrid (default)
     assert any("Mann" in m.value for m in at.markdown)
 
 
@@ -38,7 +38,7 @@ def test_jalankan_sa():
     at.sidebar.button[0].click()
     at.run()
     assert not at.exception
-    assert len(at.tabs) == 9 and len(at.metric) >= 5
+    assert len(at.tabs) == 13 and len(at.metric) >= 5
 
 
 def test_analisis_profil_risiko():
@@ -105,3 +105,19 @@ def test_biaya_transaksi_aktif_dan_mempengaruhi_hasil():
     R_riil, biaya_riil = jalan(0.1933, 0.3933)
     R_mahal, _ = jalan(1.0, 2.0)
     assert R_murah > R_riil > R_mahal                    # biaya makin besar, return bersih makin kecil
+
+
+@pytest.mark.parametrize("mode", [0, 1])                  # parameter terpilih dan awal
+def test_tiga_hybrid_dan_sa_tampil_dengan_grafik_proses(mode):
+    at = _app()
+    at.sidebar.multiselect[0].set_value(["PSO-SA", "DEVNS", "SA"])
+    at.sidebar.radio[0].set_value(at.sidebar.radio[0].options[mode])
+    at.sidebar.slider[0].set_value(1)
+    at.sidebar.button[0].click()
+    at.run()
+    assert not at.exception
+    teks = " ".join(c.value for c in at.caption)
+    assert "VNS dipanggil" in teks and "Simulated Annealing dipanggil" in teks
+    judul = [h.value for h in at.subheader]
+    for bagian in ("Perbandingan GA-TS, PSO-SA, dan DE-VNS", "Hasil GA-TS", "Hasil PSO-SA", "Hasil DE-VNS"):
+        assert any(bagian in j for j in judul), bagian

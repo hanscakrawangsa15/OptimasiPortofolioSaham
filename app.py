@@ -19,6 +19,7 @@ import streamlit as st
 import config
 import runner
 import stats
+import tab_hybrid
 import visualisasi as viz
 from algorithms import de as de_algo
 from algorithms.brute_force_k2 import brute_force_k2
@@ -68,8 +69,11 @@ K = st.sidebar.selectbox("Maksimum jumlah saham (K)", config.K_LIST, index=3)
 D = st.sidebar.number_input("Modal (Rp)", min_value=1_000_000.0, max_value=1_000_000_000.0,
                             value=float(config.D_UTAMA), step=1_000_000.0)
 mult = st.sidebar.selectbox("Batas risiko (× volatilitas 1/N)", config.SIGMA_MULT, index=0)
-algo = st.sidebar.multiselect("Algoritma", ["GA", "PSO", "SA", "DE", "GATS"], default=["GA", "PSO", "SA", "DE", "GATS"],
-                              help="GATS = hybrid Genetic Algorithm + Tabu Search")
+LABEL_ALGO = {"GATS": "GA-TS", "DEVNS": "DE-VNS"}
+algo = st.sidebar.multiselect("Algoritma", ["GATS", "PSO-SA", "DEVNS", "GA", "PSO", "SA", "DE"], default=["GATS", "PSO-SA", "DEVNS"],
+                              format_func=lambda a: LABEL_ALGO.get(a, a),
+                              help="Hybrid: GA-TS (GA + Tabu Search), PSO-SA (PSO + Simulated Annealing), "
+                                   "DE-VNS (DE + Variable Neighborhood Search). GA, PSO, SA, DE adalah pembanding.")
 mode_param = st.sidebar.radio("Parameter semua algoritma", ["terpilih (hasil penalaan Fase 1)", "awal (PDF)"])
 n_seed = st.sidebar.slider("Jumlah seed", 1, 30, 10)
 with st.sidebar.expander("Biaya transaksi (selalu aktif)", expanded=True):
@@ -113,7 +117,7 @@ def biaya_rp(lots):
     return P.biaya_beli * nilai.sum(), P.biaya_jual * (nilai * (1 + P.mu)).sum()
 
 
-tabs = st.tabs(["Ringkasan", "Portofolio", "Proses", "Perbandingan", "Data uji", "Profil risiko", "Hasil penelitian", "Fase 2", "Tentang"])
+tabs = st.tabs(["Ringkasan", "Portofolio", "Proses", "Perbandingan", "Data uji", "Profil risiko", "Hybrid", "Hasil penelitian", "Fase 2", "Tentang"])
 
 # ------------------------------------------------------------------ Ringkasan
 with tabs[0]:
@@ -134,7 +138,7 @@ with tabs[0]:
 
 # ------------------------------------------------------------------ Portofolio
 with tabs[1]:
-    kolom = st.columns(len(metode))
+    kolom = [c for i in range(0, len(metode), 2) for c in st.columns(2)]
     for col, m in zip(kolom, metode):
         b = terbaik[m]
         with col:
@@ -162,7 +166,17 @@ with tabs[2]:
     st.pyplot(viz.plot_risiko_return(hasil, P.sigma_max))
     for m in metode:
         judul = f"{m}: proses pada seed terbaik ({terbaik[m].seed})"
-        st.pyplot(viz.plot_proses_sa(trace[m], P, judul) if m == "SA" else viz.plot_proses(trace[m], P, judul))
+        if m.startswith("PSO-SA"):
+            st.pyplot(viz.plot_proses_psosa(trace[m], P, judul, terbaik[m].history))
+        else:
+            gambar_proses = viz.plot_proses_sa if m.split()[0] == "SA" else viz.plot_proses
+            st.pyplot(gambar_proses(trace[m], P, judul))
+        if m.startswith("DEVNS"):                      # kontribusi VNS pada run terbaik
+            v_ = terbaik[m].vns_stats
+            st.caption(f"VNS dipanggil {v_['panggilan']} kali pada run ini, menghasilkan {v_['perbaikan']} perbaikan, "
+                       f"dan memakai {v_['evaluasi_vns'] / terbaik[m].n_eval:.1%} dari anggaran evaluasi.")
+        if m.startswith("PSO-SA"):
+            st.caption(f"Simulated Annealing dipanggil {int(trace[m]['sa_calls'][-1])} kali pada run ini untuk memperbaiki partikel terbaik.")
         if m.startswith("GATS"):                       # kontribusi Tabu Search pada run terbaik
             t_ = trace[m]
             n_ts = len(t_["ts_n_eval"])
@@ -220,7 +234,7 @@ with tabs[5]:
                 + ". Data, K, modal, algoritma, dan jumlah seed mengikuti pengaturan di sisi kiri.")
     n_run = len(runner.PROFIL_RISIKO) * len(metode) * n_seed
     st.caption(f"Menjalankan {n_run} run ({len(runner.PROFIL_RISIKO)} profil × {len(metode)} algoritma × {n_seed} seed); "
-               "SA sekitar 4 detik dan GATS sekitar 3 detik per run.")
+               "SA sekitar 4 detik, GA-TS dan PSO-SA sekitar 3 detik per run.")
     if st.button("Hitung analisis profil risiko"):
         st.session_state["profil"] = (nama_data, K, D, metode, n_seed, biaya)
     if st.session_state.get("profil") != (nama_data, K, D, metode, n_seed, biaya):
@@ -248,8 +262,12 @@ with tabs[5]:
         st.markdown("**Pengaruh profil terhadap return akhir (median):** "
                     + "; ".join(f"{m}: " + " → ".join(f"{p} {beda[p][m]:.4f}" for p in profil_runs) for m in metode))
 
-# ------------------------------------------------------------------ Hasil penelitian
+# ------------------------------------------------------------------ Hybrid
 with tabs[6]:
+    tab_hybrid.tampilkan()
+
+# ------------------------------------------------------------------ Hasil penelitian
+with tabs[7]:
     st.subheader("Fase 1: penalaan parameter keempat algoritma")
     beku_semua = muat_beku()
     if not beku_semua:
@@ -260,7 +278,8 @@ with tabs[6]:
                  f"σ_max = {config.TUNING_MULT}×, {n_run} run per titik grid (seed {config.TUNING_SEEDS[0]}–{config.TUNING_SEEDS[-1]}), "
                  f"{config.BUDGET_EVAL:,} evaluasi per run, semai top-K {config.SEED_FRAKSI:.0%} populasi (SA: 1 individu).")
         baris = []
-        for a, b in beku_semua.items():
+        beku_grid = {a: b for a, b in beku_semua.items() if "grid_parameter" in b}   # PSO-SA berformat lain
+        for a, b in beku_grid.items():
             baris.append({"Algoritma": a, "Parameter terpilih": ", ".join(f"{k} = {v}" for k, v in b["grid_parameter"].items()),
                           "Parameter awal (PDF)": ", ".join(f"{k} = {v}" for k, v in b["parameter_awal"].items()),
                           "Median R terpilih": b["median_R_penalaan"], "Median R awal": b["median_R_awal"],
@@ -268,8 +287,8 @@ with tabs[6]:
         st.dataframe(pd.DataFrame(baris).style.format({"Median R terpilih": "{:.4f}", "Median R awal": "{:.4f}", "p (Mann–Whitney)": "{:.3g}"}),
                      hide_index=True)
         st.caption("p < 0,05 berarti parameter terpilih berbeda nyata dari parameter awal pada seed penalaan; "
-                   "bila tidak, penalaan tidak memberi perbaikan yang dapat dibuktikan.")
-        pilih_a = st.selectbox("Rincian grid untuk", list(beku_semua), key="fase1_algo")
+                   "bila tidak, penalaan tidak memberi perbaikan yang dapat dibuktikan. Penalaan PSO-SA ada di tab Hybrid.")
+        pilih_a = st.selectbox("Rincian grid untuk", list(beku_grid), key="fase1_algo")
         f_g = os.path.join(config.HASIL_DIR, "csv", f"fase1_{pilih_a.lower()}_grid.csv")
         if os.path.exists(f_g):
             g_ = pd.read_csv(f_g)
@@ -376,36 +395,10 @@ with tabs[6]:
         st.caption(f"Semua run layak pada data latih, tetapi hanya {patuh:.0%} (rata-rata per sel) yang volatilitasnya masih di bawah σ_max "
                    "pada data uji: batas risiko dipenuhi saat optimasi, bukan jaminan pada periode berikutnya.")
 
-    st.subheader("Hasil GA-TS (notebook GATS, dengan biaya transaksi riil)")
-    f_gb = os.path.join(config.HASIL_DIR, "csv", "gats_parameter_beku.json")
-    f_gk = os.path.join(config.HASIL_DIR, "csv", "gats_kasus_tetap.csv")
-    f_gc = os.path.join(config.HASIL_DIR, "csv", "gats_kendala_biaya_total.csv")
-    if not (os.path.exists(f_gb) and os.path.exists(f_gk)):
-        st.info("Berkas hasil GA-TS belum ada di hasil/csv/ (jalankan notebooks/GATS_Portofolio_LQ45.ipynb).")
-    else:
-        gb = json.load(open(f_gb, encoding="utf-8"))
-        gk = pd.read_csv(f_gk)
-        st.write("Parameter beku GA-TS (penalaan " + f"{gb['data_penalaan']}, K = {gb['K']}): " + ", ".join(f"{k} = {v}" for k, v in gb["parameter"].items())
-                 + f"; median R penalaan {gb['median_R_penalaan']:.4f} vs awal {gb['median_R_awal']:.4f} (p = {gb['p_mannwhitney_vs_awal']:.3g}).")
-        st.caption("Kasus tetap, 30 seed per sel, biaya beli 0,19% dan biaya jual 0,39% dengan kendala C7a (modal menutup biaya beli dan jual); "
-                   "kelima algoritma pada masalah, biaya, dan seed yang sama.")
-        med5 = 100 * gk.groupby(["K", "algoritma"])["R"].median().unstack("algoritma")
-        st.markdown("**Median R bersih (%/tahun)**")
-        st.dataframe(med5.style.format("{:.3f}"))
-        if os.path.exists(f_gc):
-            gc = pd.read_csv(f_gc)
-            c7 = gc.groupby(["K", "skenario"]).agg(R=("R", "median"), saham=("saham", "median"), total=("total", "median")).reset_index()
-            c7["R"] = 100 * c7["R"]
-            c7["Total biaya (% modal)"] = 100 * c7["total"] / config.D_UTAMA
-            c7.columns = ["K", "Pengaturan", "Median R bersih (%)", "Dana saham (Rp)", "Total biaya (Rp)", "Total biaya (% modal)"]
-            st.markdown("**Kendala total biaya transaksi (C7)**: C7a menyisihkan modal untuk biaya beli dan jual; C7b membatasi total biaya terhadap modal")
-            st.dataframe(c7.style.format({"Median R bersih (%)": "{:.3f}", "Dana saham (Rp)": lambda v: rp(v), "Total biaya (Rp)": lambda v: rp(v),
-                                          "Total biaya (% modal)": "{:.3f}"}), hide_index=True)
-
 # ------------------------------------------------------------------ Fase 2
-with tabs[7]:
-    st.subheader("Perbandingan keempat algoritma (Fase 2)")
-    st.caption("Catatan: hasil Fase 2 di tab ini dihitung tanpa biaya transaksi (eksperimen terdahulu); tab lain memakai biaya.")
+with tabs[8]:
+    st.subheader("Perbandingan Fase 2: GA, PSO, SA, DE, dan PSO-SA")
+    st.caption("Hasil tersimpan dengan biaya beli 0,1933%, jual 0,3933%, dan C7a (C7b tidak aktif). GA-TS dan DE-VNS ada di tab Hybrid.")
     if not os.path.exists(f2_berkas):
         st.info("Hasil Fase 2 belum ada (jalankan python3 src/eksperimen.py).")
     else:
@@ -438,7 +431,7 @@ with tabs[7]:
             st.pyplot(viz.plot_box(hasil_f2))
 
 # ------------------------------------------------------------------ Tentang
-with tabs[8]:
+with tabs[9]:
     st.markdown(f"""
 **Masalah.** Maksimalkan R = Σ wᵢμᵢ + kas·r_f dengan σ = √(wᵀΣw) ≤ σ_max, paling banyak K saham,
 bobot ≤ {config.MAX_WEIGHT:.0%} per saham bila K ≥ {config.CAP_BERLAKU_MULAI_K}, pembelian dalam lot {config.LOT_SIZE} lembar
@@ -452,5 +445,8 @@ PSO "terpilih" memakai w = 1,0, c₁ = c₂ = 1,0, v_maks = 1,0 hasil penalaan F
 
 **GA-TS (hybrid GA + Tabu Search).** GA (populasi 50) menjelajah global; tiap beberapa generasi Tabu Search memperbaiki individu elit dengan K tetangga per iterasi, daftar tabu 9 gerakan, aspirasi,
 intensifikasi, dan diversifikasi restart. Anggaran 20.000 evaluasi dibagi bersama GA dan TS. Rancangan TS mengikuti García, Guijarro, dan Oliver (2018). Semua algoritma pada tab Ringkasan sampai Profil risiko dijalankan **dengan biaya transaksi** (tarif riil BEI secara bawaan: beli 0,1933%, jual 0,3933%; dapat diubah di sisi kiri, tidak dapat dimatikan).
-Biaya beli mengurangi modal yang bisa dibelikan saham, biaya jual masuk fungsi tujuan, dan modal harus menutup keduanya (C7a). Hasil tab Fase 2 memakai data tanpa biaya.
+Biaya beli mengurangi modal yang bisa dibelikan saham, biaya jual masuk fungsi tujuan, dan modal harus menutup keduanya (C7a). Hasil tab Fase 2 juga memakai biaya tersebut dengan C7a.
+
+**PSO-SA.** PSO menjelajah; tiap beberapa iterasi Simulated Annealing memperbaiki partikel terbaik. **DE-VNS.** DE/rand/1/bin; secara berkala Variable Neighborhood Search
+memperbaiki solusi terbaik dengan gerakan berbasis lot (tambah, kurangi, pindah lot, dan tukar saham). Keduanya berbagi anggaran 20.000 evaluasi.
 """)

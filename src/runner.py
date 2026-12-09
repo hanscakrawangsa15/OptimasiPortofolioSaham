@@ -2,7 +2,7 @@
 import numpy as np
 from scipy.stats import mannwhitneyu
 
-from algorithms import ga, gats, pso, sa, de, devns
+from algorithms import ga, gats, pso, pso_sa, sa, de, devns
 from fitness import deb_better
 from parameter import BERKAS_GATS, kw_terpilih
 from pathlib import Path
@@ -41,6 +41,10 @@ METODE = {
     "DE": lambda P, seed, trace: _de(P, seed, trace, {}),
     "DE awal": lambda P, seed, trace: _de(P, seed, trace, {}),
     "DE terpilih": lambda P, seed, trace: _de(P, seed, trace, kw_terpilih("DE")),
+    # pso_sa.run menimpa parameter awal dengan parameter beku, jadi varian awal harus mengirimnya eksplisit
+    "PSO-SA": lambda P, seed, trace: pso_sa.run(P, seed=seed, trace=trace, **pso_sa.PSOSA_AWAL),
+    "PSO-SA awal": lambda P, seed, trace: pso_sa.run(P, seed=seed, trace=trace, **pso_sa.PSOSA_AWAL),
+    "PSO-SA terpilih": lambda P, seed, trace: pso_sa.run(P, seed=seed, trace=trace, **pso_sa.PSOSA_TERPILIH),
     "DEVNS": lambda P, seed, trace: devns.run(P, seed=seed, trace=trace),
     "DEVNS awal": lambda P, seed, trace: devns.run(P, seed=seed, trace=trace),
     "DEVNS terpilih": lambda P, seed, trace: devns.run(P, seed=seed, trace=trace, **kw_terpilih("DEVNS", BERKAS_DEVNS)),
