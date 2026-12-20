@@ -7,7 +7,11 @@ from problem import Result
 
 
 def hitung(lots, w, kas, P):
-    """Objektif R dan pelanggaran risiko untuk sekumpulan portofolio (batch)."""
+    """Objektif R dan pelanggaran risiko untuk sekumpulan portofolio (batch).
+
+    Setara dengan R = r_f + sum_i a_i w_i, a_i = mu_i (1 - f_j) - f_j - (1 + f_b) r_f (hanya bobot saham).
+    Bentuk di bawah adalah uraian turunannya; kas = 1 - (1 + f_b) sum w_i bukan variabel keputusan.
+    """
     R = w @ P.mu + kas * P.rf
     if P.biaya_jual > 0.0:                      # biaya jual (+ pajak) atas nilai jual perkiraan w (1 + mu) di akhir periode
         R = R - P.biaya_jual * (w * (1.0 + P.mu)).sum(1)

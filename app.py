@@ -433,19 +433,19 @@ with tabs[8]:
 # ------------------------------------------------------------------ Tentang
 with tabs[9]:
     st.markdown(f"""
-**Masalah.** Maksimalkan R = Σ wᵢμᵢ + kas·r_f dengan σ = √(wᵀΣw) ≤ σ_max, paling banyak K saham,
+**Masalah.** Maksimalkan R = r_f + Σ aᵢwᵢ, aᵢ = μᵢ(1−f_j) − f_j − (1+f_b)·r_f (hanya bergantung pada bobot saham wᵢ; kas bukan variabel keputusan, hanya sisa dana yang berbunga r_f), dengan σ = √(wᵀΣw) ≤ σ_max, paling banyak K saham,
 bobot ≤ {config.MAX_WEIGHT:.0%} per saham bila K ≥ {config.CAP_BERLAKU_MULAI_K}, pembelian dalam lot {config.LOT_SIZE} lembar
-(harga raw), kas bernilai r_f = {config.RISK_FREE:.0%}. μ dan Σ diestimasi dari data latih (return sederhana, ×252).
+(harga raw), sisa kas bernilai r_f = {config.RISK_FREE:.0%}. μ dan Σ diestimasi dari data latih (return sederhana, ×252).
 
 **Kromosom 2N+1.** N kunci prioritas (memilih K saham), N bobot mentah, dan 1 gen kas; dekoder deterministik
 menghasilkan lot bulat. Hanya batas risiko yang bisa dilanggar → aturan kelayakan Deb.
 
 **Anggaran.** Tiap run {config.BUDGET_EVAL:,} evaluasi (GA: populasi 100; PSO: swarm 40; DE: populasi 100, mutasi rand/1, crossover binomial; SA: satu solusi dengan kalibrasi temperatur awal, jadwal pendinginan geometrik, dan penerimaan Metropolis di bawah aturan Deb). SA lebih lambat per run (sekitar 4 detik), sedangkan DE sekitar 0,4 detik, jadi gunakan jumlah seed kecil untuk percobaan cepat.
-PSO "terpilih" memakai w = 1,0, c₁ = c₂ = 1,0, v_maks = 1,0 hasil penalaan Fase 1 pada jendela_1; "awal" memakai w = 0,7, c = 1,5, v_maks = 0,2 dari rencana.
+PSO "terpilih" memakai w = 1,0, c₁ = c₂ = 2,5, v_maks = 0,2 hasil penalaan Fase 1 pada jendela_1; "awal" memakai w = 0,7, c = 1,5, v_maks = 0,2 dari rencana.
 
 **GA-TS (hybrid GA + Tabu Search).** GA (populasi 50) menjelajah global; tiap beberapa generasi Tabu Search memperbaiki individu elit dengan K tetangga per iterasi, daftar tabu 9 gerakan, aspirasi,
 intensifikasi, dan diversifikasi restart. Anggaran 20.000 evaluasi dibagi bersama GA dan TS. Rancangan TS mengikuti García, Guijarro, dan Oliver (2018). Semua algoritma pada tab Ringkasan sampai Profil risiko dijalankan **dengan biaya transaksi** (tarif riil BEI secara bawaan: beli 0,1933%, jual 0,3933%; dapat diubah di sisi kiri, tidak dapat dimatikan).
-Biaya beli mengurangi modal yang bisa dibelikan saham, biaya jual masuk fungsi tujuan, dan modal harus menutup keduanya (C7a). Hasil tab Fase 2 juga memakai biaya tersebut dengan C7a.
+Biaya beli dan biaya jual masuk fungsi tujuan lewat koefisien aᵢ, dan modal harus menutup keduanya (C7a). Hasil tab Fase 2 juga memakai biaya tersebut dengan C7a.
 
 **PSO-SA.** PSO menjelajah; tiap beberapa iterasi Simulated Annealing memperbaiki partikel terbaik. **DE-VNS.** DE/rand/1/bin; secara berkala Variable Neighborhood Search
 memperbaiki solusi terbaik dengan gerakan berbasis lot (tambah, kurangi, pindah lot, dan tukar saham). Keduanya berbagi anggaran 20.000 evaluasi.

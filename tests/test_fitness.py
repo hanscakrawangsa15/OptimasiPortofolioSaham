@@ -66,3 +66,13 @@ def test_evaluator_hasil():
     r = ev.hasil(seed=9, seconds=0.5)
     assert r.seed == 9 and r.n_eval == 400 and 1 <= r.n_eval_best <= 400
     assert r.feasible == (r.viol <= 0) and (r.lots > 0).sum() <= 5
+
+
+def test_objektif_setara_bentuk_tanpa_kas():
+    """R = r_f + sum a_i w_i (tanpa w_0) sama dengan uraian saham + kas + biaya jual."""
+    P = buat_problem(muat_jendela("kasus_tetap"), 7, biaya_beli=0.0019, biaya_jual=0.0039)
+    X = np.random.default_rng(0).random((300, P.n_genes))
+    lots, w, kas = decode_batch(X, P)
+    R, _, _ = hitung(lots, w, kas, P)
+    a = P.mu * (1 - P.biaya_jual) - P.biaya_jual - (1 + P.biaya_beli) * P.rf
+    assert np.allclose(R, P.rf + w @ a, atol=1e-12)
